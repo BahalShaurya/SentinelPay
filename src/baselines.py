@@ -10,7 +10,7 @@ from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
 from evaluate import BUDGETS, REPORTS_DIR, evaluate, load_splits, print_tables
-from features import SAFE_FEATURES, TARGET
+from features import BEHAVIOUR_FEATURES, TARGET
 
 
 def score_all(fit: pd.DataFrame, parts: dict[str, pd.DataFrame]) -> dict[str, dict[str, np.ndarray]]:
@@ -29,12 +29,13 @@ def score_all(fit: pd.DataFrame, parts: dict[str, pd.DataFrame]) -> dict[str, di
         name: (p["is_transfer"] & p["dest_empty_before"]).to_numpy(float) for name, p in parts.items()
     }
 
-    # 4) Logistic regression on the safe features. class_weight="balanced" makes
-    #    each fraud count as much as ~550 legit rows, so the rare class is not ignored.
+    # 4) Logistic regression on the SAME features as the headline model, so the
+    #    comparison is fair. class_weight="balanced" makes each fraud count as much
+    #    as ~550 legit rows, so the rare class is not ignored.
     logreg = make_pipeline(StandardScaler(), LogisticRegression(class_weight="balanced", max_iter=1000))
-    logreg.fit(fit[SAFE_FEATURES], fit[TARGET])
+    logreg.fit(fit[BEHAVIOUR_FEATURES], fit[TARGET])
     out["logistic regression"] = {
-        name: logreg.predict_proba(p[SAFE_FEATURES])[:, 1] for name, p in parts.items()
+        name: logreg.predict_proba(p[BEHAVIOUR_FEATURES])[:, 1] for name, p in parts.items()
     }
     return out
 

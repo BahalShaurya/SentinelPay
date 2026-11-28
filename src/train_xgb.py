@@ -12,12 +12,8 @@ from xgboost import XGBClassifier
 
 from data_io import PROJECT_ROOT
 from evaluate import REPORTS_DIR, evaluate, load_splits, print_tables
-from features import SAFE_FEATURES, SUSPECT_FEATURES, TARGET
+from features import BEHAVIOUR_FEATURES, SAFE_FEATURES, SUSPECT_FEATURES, TARGET
 
-# "behaviour" drops every feature that lets a tree reconstruct "amount == sender balance
-# exactly", a PaySim generator signature (97.6% of fraud, 3 legit rows in 2.76M).
-SENDER_BALANCE_FEATURES = ["log_amount_to_balance", "log_orig_balance", "orig_empty_before"]
-BEHAVIOUR_FEATURES = [f for f in SAFE_FEATURES if f not in SENDER_BALANCE_FEATURES]
 FEATURE_SETS = {
     "behaviour": BEHAVIOUR_FEATURES,                          # headline
     "behaviour_post": BEHAVIOUR_FEATURES + SUSPECT_FEATURES,  # leakage test

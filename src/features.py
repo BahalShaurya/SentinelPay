@@ -28,6 +28,12 @@ SAFE_FEATURES = [
     "hour_of_day",
 ]
 
+# The HEADLINE model's features: SAFE minus everything that lets a tree reconstruct
+# "amount == sender balance exactly", a PaySim generator signature
+# (97.6% of fraud, 3 legit rows in 2.76M). See train_xgb.py.
+SENDER_BALANCE_FEATURES = ["log_amount_to_balance", "log_orig_balance", "orig_empty_before"]
+BEHAVIOUR_FEATURES = [f for f in SAFE_FEATURES if f not in SENDER_BALANCE_FEATURES]
+
 SUSPECT_FEATURES = [
     "orig_balance_error",
     "dest_balance_error",
