@@ -1,0 +1,15 @@
+# Python virtual environment
+.venv/
+venv/
+
+# Dataset and trained models: never commit
+data/
+models/
+
+# Secrets (API keys)
+.env
+
+# Python caches
+__pycache__/
+*.pyc
+.pytest_cache/
