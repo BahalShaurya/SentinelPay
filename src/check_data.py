@@ -3,30 +3,11 @@
 Run from the project root:  python src/check_data.py
 Every number printed here comes from the data, not from memory.
 """
-from pathlib import Path
-
-import pandas as pd
-
-DATA_PATH = Path("data/paysim.csv")
-
-# Smaller dtypes roughly halve memory for 6M+ rows.
-DTYPES = {
-    "step": "int16",
-    "type": "category",
-    "amount": "float64",
-    "nameOrig": "string",
-    "oldbalanceOrg": "float64",
-    "newbalanceOrig": "float64",
-    "nameDest": "string",
-    "oldbalanceDest": "float64",
-    "newbalanceDest": "float64",
-    "isFraud": "int8",
-    "isFlaggedFraud": "int8",
-}
+from data_io import MODEL_TYPES, load_raw
 
 
 def main() -> None:
-    df = pd.read_csv(DATA_PATH, dtype=DTYPES)
+    df = load_raw()
 
     n_rows = len(df)
     n_fraud = int(df["isFraud"].sum())
@@ -42,7 +23,7 @@ def main() -> None:
     by_type["fraud_rate"] = (by_type["frauds"] / by_type["rows"]).map("{:.4%}".format)
     print(by_type.to_string())
 
-    sub = df[df["type"].isin(["TRANSFER", "CASH_OUT"])]
+    sub = df[df["type"].isin(MODEL_TYPES)]
     sub_fraud = int(sub["isFraud"].sum())
     print("\n=== TRANSFER + CASH_OUT only ===")
     print(f"rows:              {len(sub):,}")
