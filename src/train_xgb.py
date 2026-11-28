@@ -4,6 +4,7 @@ Run from the project root:
   python src/train_xgb.py                  # behaviour: the HEADLINE model (served by the API)
   python src/train_xgb.py behaviour_post   # + post-payment balances: leakage test
   python src/train_xgb.py safe             # + sender-balance features: "PaySim ceiling"
+  python src/train_xgb.py behaviour_no_hour  # headline minus hour_of_day: clock sensitivity
 """
 import sys
 
@@ -18,6 +19,10 @@ FEATURE_SETS = {
     "behaviour": BEHAVIOUR_FEATURES,                          # headline
     "behaviour_post": BEHAVIOUR_FEATURES + SUSPECT_FEATURES,  # leakage test
     "safe": SAFE_FEATURES,                                    # PaySim ceiling
+    # Sensitivity: PaySim's legit traffic nearly stops at hours 2-6 while fraud is spread
+    # evenly over the clock, so hour_of_day is partly a simulator pattern. This row shows
+    # how much of the headline depends on it.
+    "behaviour_no_hour": [f for f in BEHAVIOUR_FEATURES if f != "hour_of_day"],
 }
 MODELS_DIR = PROJECT_ROOT / "models"
 

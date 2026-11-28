@@ -20,6 +20,7 @@ ROLES = {
     "xgboost (behaviour)": "HEADLINE",
     "xgboost (safe)": "PaySim ceiling (exact-balance artifact)",
     "xgboost (behaviour_post)": "leakage test (post-payment balances)",
+    "xgboost (behaviour_no_hour)": "sensitivity: headline without hour_of_day",
 }
 
 
