@@ -1,32 +1,46 @@
-"""Build features and split by time into train and test.
+"""Build features and split by time into train, test and stress sets.
 
 Run from the project root:  python src/build_dataset.py
 
 Why split by time instead of randomly: a deployed model always scores
 transactions that happen AFTER the ones it was trained on. A random split lets
 the model peek at the future and usually flatters the metrics.
+
+Why three splits: in PaySim, fraud stays at ~220-320 per day throughout, but
+legitimate volume collapses after day 17 (and on day 31 there is none at all).
+Mixing that tail into the test set inflates the fraud rate ~4x and flatters
+every precision-type metric. So:
+  train  = days 1-14   (steps 1-336)
+  test   = days 15-17  (steps 337-408)  normal traffic; the headline numbers
+  stress = days 18-31  (steps 409-743)  collapsed traffic; reported separately
 """
 import pandas as pd
 
 from data_io import DATA_DIR, load_filtered
 from features import SAFE_FEATURES, SUSPECT_FEATURES, TARGET, add_features
 
-TRAIN_SHARE = 0.80  # roughly 80% of rows (by time) for training
-TRAIN_PATH = DATA_DIR / "train.parquet"
-TEST_PATH = DATA_DIR / "test.parquet"
+STEPS_PER_DAY = 24
+TRAIN_LAST_DAY = 14
+TEST_LAST_DAY = 17
+
+SPLIT_PATHS = {
+    "train": DATA_DIR / "train.parquet",
+    "test": DATA_DIR / "test.parquet",
+    "stress": DATA_DIR / "stress.parquet",
+}
 
 
-def pick_cutoff_step(steps: pd.Series, share: float) -> int:
-    """Last step to include in train so that about `share` of rows fall before it."""
-    counts = steps.value_counts().sort_index()
-    cumulative = counts.cumsum() / counts.sum()
-    return int(cumulative[cumulative <= share].index.max())
+def day_of(step: pd.Series) -> pd.Series:
+    """Step 1-24 is day 1, 25-48 is day 2, and so on."""
+    return (step - 1) // STEPS_PER_DAY + 1
 
 
 def describe(name: str, part: pd.DataFrame) -> dict:
     n_fraud = int(part[TARGET].sum())
+    days = day_of(part["step"])
     return {
         "split": name,
+        "days": f"{days.min()}-{days.max()}",
         "steps": f"{part['step'].min()}-{part['step'].max()}",
         "rows": f"{len(part):,}",
         "frauds": f"{n_fraud:,}",
@@ -36,30 +50,35 @@ def describe(name: str, part: pd.DataFrame) -> dict:
 
 def main() -> None:
     feats = add_features(load_filtered())
+    day = day_of(feats["step"])
 
-    cutoff = pick_cutoff_step(feats["step"], TRAIN_SHARE)
-    train = feats[feats["step"] <= cutoff].reset_index(drop=True)
-    test = feats[feats["step"] > cutoff].reset_index(drop=True)
+    splits = {
+        "train": feats[day <= TRAIN_LAST_DAY],
+        "test": feats[(day > TRAIN_LAST_DAY) & (day <= TEST_LAST_DAY)],
+        "stress": feats[day > TEST_LAST_DAY],
+    }
+    splits = {name: part.reset_index(drop=True) for name, part in splits.items()}
 
-    # Sanity checks: nothing lost, no overlap in time.
-    assert len(train) + len(test) == len(feats)
-    assert train["step"].max() < test["step"].min()
+    # Sanity checks: nothing lost, and the splits follow each other in time.
+    assert sum(len(p) for p in splits.values()) == len(feats)
+    assert splits["train"]["step"].max() < splits["test"]["step"].min()
+    assert splits["test"]["step"].max() < splits["stress"]["step"].min()
 
-    train.to_parquet(TRAIN_PATH, index=False)
-    test.to_parquet(TEST_PATH, index=False)
+    for name, part in splits.items():
+        part.to_parquet(SPLIT_PATHS[name], index=False)
 
-    print(f"cutoff: train = steps <= {cutoff}, test = steps > {cutoff}\n")
-    table = pd.DataFrame([describe("train", train), describe("test", test), describe("all", feats)])
-    print(table.to_string(index=False))
+    rows = [describe(name, part) for name, part in splits.items()]
+    rows.append(describe("all", feats))
+    print(pd.DataFrame(rows).to_string(index=False))
 
     # Feature sanity check on TRAIN only: average value for legit vs fraud.
     print("\nMean feature value in TRAIN (legit vs fraud):")
-    means = train.groupby(TARGET)[SAFE_FEATURES + SUSPECT_FEATURES].mean().T
+    means = splits["train"].groupby(TARGET)[SAFE_FEATURES + SUSPECT_FEATURES].mean().T
     means.columns = ["legit", "fraud"]
     means["group"] = ["safe"] * len(SAFE_FEATURES) + ["suspect"] * len(SUSPECT_FEATURES)
     print(means.round(3).to_string())
 
-    print(f"\nsaved: {TRAIN_PATH.name} ({len(train):,} rows), {TEST_PATH.name} ({len(test):,} rows)")
+    print("\nsaved: " + ", ".join(f"{p.name} ({len(splits[n]):,} rows)" for n, p in SPLIT_PATHS.items()))
 
 
 if __name__ == "__main__":
