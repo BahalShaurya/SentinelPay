@@ -1,8 +1,9 @@
 """Phase 2: train XGBoost and evaluate it exactly like the baselines.
 
 Run from the project root:
-  python src/train_xgb.py            # safe features only (the real model)
-  python src/train_xgb.py suspect    # safe + suspect features (leakage test, step 2.3)
+  python src/train_xgb.py                  # behaviour: the HEADLINE model (served by the API)
+  python src/train_xgb.py behaviour_post   # + post-payment balances: leakage test
+  python src/train_xgb.py safe             # + sender-balance features: "PaySim ceiling"
 """
 import sys
 
@@ -16,10 +17,11 @@ from features import SAFE_FEATURES, SUSPECT_FEATURES, TARGET
 # "behaviour" drops every feature that lets a tree reconstruct "amount == sender balance
 # exactly", a PaySim generator signature (97.6% of fraud, 3 legit rows in 2.76M).
 SENDER_BALANCE_FEATURES = ["log_amount_to_balance", "log_orig_balance", "orig_empty_before"]
+BEHAVIOUR_FEATURES = [f for f in SAFE_FEATURES if f not in SENDER_BALANCE_FEATURES]
 FEATURE_SETS = {
-    "behaviour": [f for f in SAFE_FEATURES if f not in SENDER_BALANCE_FEATURES],
-    "safe": SAFE_FEATURES,
-    "suspect": SAFE_FEATURES + SUSPECT_FEATURES,
+    "behaviour": BEHAVIOUR_FEATURES,                          # headline
+    "behaviour_post": BEHAVIOUR_FEATURES + SUSPECT_FEATURES,  # leakage test
+    "safe": SAFE_FEATURES,                                    # PaySim ceiling
 }
 MODELS_DIR = PROJECT_ROOT / "models"
 
@@ -51,7 +53,7 @@ def train(fit: pd.DataFrame, val: pd.DataFrame, features: list[str]) -> XGBClass
 
 
 def main() -> None:
-    set_name = sys.argv[1] if len(sys.argv) > 1 else "safe"
+    set_name = sys.argv[1] if len(sys.argv) > 1 else "behaviour"
     features = FEATURE_SETS[set_name]
     model_name = f"xgboost ({set_name})"
     print(f"training {model_name} on {len(features)} features: {features}")
