@@ -19,7 +19,7 @@ import pandas as pd
 SAFE_FEATURES = [
     "is_transfer",
     "log_amount",
-    "amount_to_balance",
+    "log_amount_to_balance",
     "orig_drained",
     "orig_empty_before",
     "log_orig_balance",
@@ -50,7 +50,8 @@ def add_features(df: pd.DataFrame) -> pd.DataFrame:
     # log1p squashes the huge range of amounts (cents to ~10M) so big values don't dominate.
     f["log_amount"] = np.log1p(amount)
     # Share of the sender's balance being moved; +1 avoids dividing by zero.
-    f["amount_to_balance"] = amount / (old_orig + 1)
+    # Logged because raw ratios reach the millions when the balance is ~0.
+    f["log_amount_to_balance"] = np.log1p(amount / (old_orig + 1))
     # Sender sends everything they had (verified: identical to the post-balance version).
     f["orig_drained"] = ((old_orig > 0) & (amount >= old_orig)).astype("int8")
     f["orig_empty_before"] = (old_orig == 0).astype("int8")
@@ -67,8 +68,9 @@ def add_features(df: pd.DataFrame) -> pd.DataFrame:
     f["dest_balance_error"] = old_dest + amount - df["newbalanceDest"]
     f["dest_empty_after"] = ((old_dest == 0) & (df["newbalanceDest"] == 0)).astype("int8")
 
-    # Carry step (for splitting) and the label through, if present.
-    for col in ("step", TARGET):
+    # Carry through, if present: step (for splitting), the label, the raw amount
+    # (for fraud-value metrics later) and PaySim's own flag (a baseline, never a feature).
+    for col in ("step", "amount", "isFlaggedFraud", TARGET):
         if col in df.columns:
             f[col] = df[col]
     return f
