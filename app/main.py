@@ -10,35 +10,28 @@ Endpoints
                   explanation out
 
 Design
+  - All scoring logic lives in src/service.py, shared with the dashboard.
   - Model, calibrator, policy and rule thresholds load ONCE at startup (lifespan).
   - Input is validated by Pydantic. Only PRE-payment fields are accepted: sending the
     post-payment balances (newbalanceOrig / newbalanceDest) is rejected with 422,
     because those leak the outcome (see the Phase 2 leakage test).
   - The decision comes from policy.py. The explanation layer only explains it.
-  - Uses the FIXED review threshold from models/policy.json (a single service has no
-    traffic history); the trailing-window threshold is for the replay dashboard.
+  - Uses the FIXED review threshold from models/policy.json.
 """
-import hashlib
 import sys
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Literal
 
-import pandas as pd
 from fastapi import FastAPI, Request
 from pydantic import BaseModel, ConfigDict, Field
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
-from explain import Explainer  # noqa: E402
-from explain_llm import build_packet, explain, has_credentials  # noqa: E402
-from features import add_features  # noqa: E402
-from policy import Policy  # noqa: E402
-from rules import RULES, apply_rules, load_thresholds  # noqa: E402
-from scoring import MODEL_PATH, Scorer  # noqa: E402
-
-RULE_REASONS = {r.name: r.reason for r in RULES}
+from explain_llm import has_credentials  # noqa: E402
+from scoring import MODEL_PATH  # noqa: E402
+from service import SentinelService  # noqa: E402
 
 
 class Transaction(BaseModel):
@@ -84,12 +77,7 @@ class ScoreResponse(BaseModel):
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    scorer = Scorer.load()
-    app.state.scorer = scorer
-    app.state.explainer = Explainer(scorer)
-    app.state.policy = Policy.load()
-    app.state.rule_thresholds = load_thresholds()
-    app.state.model_version = hashlib.sha256(MODEL_PATH.read_bytes()).hexdigest()[:12]
+    app.state.service = SentinelService()
     yield
 
 
@@ -98,13 +86,13 @@ app = FastAPI(title="SentinelPay", version="0.1.0", lifespan=lifespan)
 
 @app.get("/health")
 def health(request: Request) -> dict:
-    s = request.app.state
+    svc = request.app.state.service
     return {
         "status": "ok",
         "model": MODEL_PATH.name,
-        "model_version": s.model_version,
-        "block_threshold": s.policy.block_threshold,
-        "review_threshold": s.policy.review_threshold,
+        "model_version": svc.model_version,
+        "block_threshold": svc.policy.block_threshold,
+        "review_threshold": svc.policy.review_threshold,
         "explanations": "claude" if has_credentials() else "template",
     }
 
@@ -112,26 +100,5 @@ def health(request: Request) -> dict:
 @app.post("/score", response_model=ScoreResponse)
 def score(tx: Transaction, request: Request) -> ScoreResponse:
     start = time.perf_counter()
-    s = request.app.state
-    f = add_features(pd.DataFrame([tx.model_dump()]))
-
-    p = float(s.scorer.probability(f)[0])
-    decision = str(s.policy.decide([p])[0])
-    hits = apply_rules(f, s.rule_thresholds).iloc[0]
-    rule_hits = [RuleHit(name=n, reason=RULE_REASONS[n]) for n, hit in hits.items() if hit]
-    drivers = s.explainer.top_drivers(f)[0]
-
-    explanation = None
-    if decision != "approve":
-        packet = build_packet(p, decision, drivers, [r.reason for r in rule_hits])
-        explanation = ExplanationOut(**explain(packet))
-
-    return ScoreResponse(
-        probability=round(p, 6),
-        decision=decision,
-        rule_hits=rule_hits,
-        drivers=[Driver(**d) for d in drivers],
-        explanation=explanation,
-        model_version=s.model_version,
-        processing_ms=round(1000 * (time.perf_counter() - start), 2),
-    )
+    result = request.app.state.service.score_one(tx.model_dump())
+    return ScoreResponse(**result, processing_ms=round(1000 * (time.perf_counter() - start), 2))
