@@ -20,6 +20,7 @@ Without a key, everything still works using the template.
 import json
 import os
 import re
+from pathlib import Path
 from typing import Literal
 
 import anthropic
@@ -103,7 +104,9 @@ def build_packet(p: float, decision: str, drivers: list[dict], rule_reasons: lis
 
 # ---------------------------------------------------------------- claim check
 
-NUMBER = re.compile(r"\d[\d,]*(?:\.\d+)?")
+# A standalone number: not glued to a letter, so evidence ids like "D3" don't count as "3".
+# Deliberately strict: "3:00" vs the packet's "03:00" is rejected (falls back to the template).
+NUMBER = re.compile(r"(?<![A-Za-z\d])\d[\d,]*(?:\.\d+)?")
 DECISION_WORDS = {
     "approve": ("approve", "approved", "approval"),
     "review": ("review", "reviewed"),
@@ -136,7 +139,9 @@ def claim_check(exp: Explanation, packet: dict) -> list[str]:
                             f"{by_id[pt.evidence_id]['direction']!r}")
 
     text = " ".join([exp.summary] + [pt.statement for pt in exp.points])
-    allowed = _numbers(json.dumps(packet))
+    # Allowed numbers come only from what the packet SAYS (probability and evidence text),
+    # never from ids or JSON structure.
+    allowed = _numbers(" ".join([packet["fraud_probability"]] + [e["text"] for e in packet["evidence"]]))
     invented = sorted(_numbers(text) - allowed)
     if invented:
         problems.append(f"numbers not in the packet: {invented}")
@@ -170,7 +175,21 @@ def template_explanation(packet: dict) -> Explanation:
 
 # ---------------------------------------------------------------- Claude call
 
+ENV_FILE = Path(__file__).resolve().parent.parent / ".env"  # git-ignored
+
+
+def load_env_file() -> None:
+    """Read KEY=VALUE lines from .env into the environment (never overwrites a set variable)."""
+    if not ENV_FILE.exists():
+        return
+    for line in ENV_FILE.read_text(encoding="utf-8-sig").splitlines():
+        key, sep, value = line.strip().partition("=")
+        if sep and key and not key.startswith("#"):
+            os.environ.setdefault(key.strip(), value.strip().strip('"').strip("'"))
+
+
 def has_credentials() -> bool:
+    load_env_file()
     return bool(os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN"))
 
 
@@ -250,6 +269,44 @@ def _self_test(packet: dict) -> None:
         print(f"  {verdict} {name:24} {'; '.join(problems)}")
 
 
+class _FakeClient:
+    """Offline stand-in for anthropic.Anthropic: returns one pre-written response.
+
+    SIMULATED responses, not real Claude output. They exercise the code path
+    (parsing, claim check, every fallback) without a network call or an API key.
+    """
+
+    def __init__(self, text: str | None, stop_reason: str = "end_turn"):
+        from types import SimpleNamespace
+        content = [] if text is None else [SimpleNamespace(type="text", text=text)]
+        response = SimpleNamespace(stop_reason=stop_reason, content=content)
+        self.beta = SimpleNamespace(messages=SimpleNamespace(create=lambda **kwargs: response))
+
+
+def _simulated_client_test(packet: dict) -> None:
+    ids = [e for e in packet["evidence"]]
+    grounded = {
+        "summary": f"This payment was sent to {packet['decision']} with an estimated fraud "
+                   f"probability of {packet['fraud_probability']}.",
+        "points": [{"evidence_id": e["id"], "direction": e["direction"],
+                    "statement": f"The score was influenced by this: {e['text']}."} for e in ids],
+    }
+    invented = {**grounded, "summary": grounded["summary"] + " The customer has 3 prior chargebacks."}
+    cases = {
+        "grounded answer -> claude": _FakeClient(json.dumps(grounded)),
+        "invented fact with a number -> template": _FakeClient(json.dumps(invented)),
+        "refusal -> template": _FakeClient(None, stop_reason="refusal"),
+        "cut off at max_tokens -> template": _FakeClient('{"summary": "Sent to', stop_reason="max_tokens"),
+        "wrong JSON shape -> template": _FakeClient('{"summary": "x", "points": "none"}'),
+    }
+    print("\nsimulated API responses (NOT real Claude output) through the full explain() path:")
+    for name, client in cases.items():
+        result = explain(packet, client=client)
+        expected = name.rsplit("-> ", 1)[1]
+        ok = "ok  " if result["source"] == expected else "FAIL"
+        print(f"  {ok} {name:42} source={result['source']:8} reason={result.get('fallback_reason')}")
+
+
 def main() -> None:
     import numpy as np
     from evaluate import load_splits
@@ -286,6 +343,7 @@ def main() -> None:
             print(f"  - [{pt['evidence_id']}, {pt['direction']}] {pt['statement']}")
 
     _self_test(packets[0])
+    _simulated_client_test(packets[1])
 
 
 if __name__ == "__main__":
