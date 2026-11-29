@@ -29,6 +29,9 @@ jobs:
       - name: Run tests
         run: pytest -q -rs
 
+      - name: README numbers match reports/
+        run: python src/make_readme_metrics.py --check
+
   docker:
     runs-on: ubuntu-latest
     steps:
