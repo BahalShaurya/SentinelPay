@@ -70,9 +70,11 @@ def add_features(df: pd.DataFrame) -> pd.DataFrame:
     # --- SUSPECT: post-transaction balances ---
     # In real bookkeeping both errors should be ~0. Non-zero means the recorded balances
     # do not add up, which in a simulator may reflect how it encodes fraud.
-    f["orig_balance_error"] = df["newbalanceOrig"] + amount - old_orig
-    f["dest_balance_error"] = old_dest + amount - df["newbalanceDest"]
-    f["dest_empty_after"] = ((old_dest == 0) & (df["newbalanceDest"] == 0)).astype("int8")
+    # Only computed when the post-payment columns exist: the API never receives them.
+    if {"newbalanceOrig", "newbalanceDest"} <= set(df.columns):
+        f["orig_balance_error"] = df["newbalanceOrig"] + amount - old_orig
+        f["dest_balance_error"] = old_dest + amount - df["newbalanceDest"]
+        f["dest_empty_after"] = ((old_dest == 0) & (df["newbalanceDest"] == 0)).astype("int8")
 
     # Carry through, if present: step (for splitting), the label, the raw amount
     # (for fraud-value metrics later) and PaySim's own flag (a baseline, never a feature).
