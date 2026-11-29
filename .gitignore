@@ -12,4 +12,4 @@ models/
 # Python caches
 __pycache__/
 *.pyc
-.pytest_cache/
+.pytest_cache/.claude/
