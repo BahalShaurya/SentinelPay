@@ -1,0 +1,12 @@
+# Render Blueprint: deploys the API from the Dockerfile on the free plan.
+# Free plan limits (render.com/docs/free): 512 MB RAM, sleeps after 15 min without
+# traffic, ~1 minute cold start on the next request.
+# Optional: set ANTHROPIC_API_KEY in the Render dashboard for Claude explanations;
+# without it the API uses the template explanations.
+services:
+  - type: web
+    name: sentinelpay-api
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    autoDeploy: true
