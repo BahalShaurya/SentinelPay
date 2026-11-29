@@ -2,9 +2,16 @@
 .venv/
 venv/
 
-# Dataset and trained models: never commit
+# Dataset: never commit
 data/
-models/
+
+# Models: only the 4 serving artifacts are committed (needed by CI, Docker, deploy).
+# Experiment models (safe, behaviour_post, behaviour_no_hour) stay local.
+models/*
+!models/xgb_behaviour.json
+!models/calibrator_behaviour.json
+!models/policy.json
+!models/rules_thresholds.json
 
 # Secrets (API keys)
 .env

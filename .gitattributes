@@ -1,0 +1,2 @@
+# Model files must be byte-identical on every OS (model_version is their SHA-256).
+models/*.json binary

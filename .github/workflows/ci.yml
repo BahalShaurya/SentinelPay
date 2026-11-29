@@ -1,0 +1,27 @@
+# Runs the test suite on every push and pull request.
+# The PaySim dataset is not in the repo, so tests that need it are SKIPPED here
+# (pytest -rs prints each skip and its reason). Everything else runs, including
+# the API tests against the committed serving model.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+
+      - name: Install dependencies
+        run: pip install -r requirements-dev.txt
+
+      - name: Run tests
+        run: pytest -q -rs
