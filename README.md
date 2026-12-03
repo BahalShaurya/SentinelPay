@@ -19,6 +19,13 @@ top model drivers.
 
 ![POST /score returning a block with rule hits and drivers](docs/screenshots/score-api-block.png)
 
+The analyst dashboard replays historical synthetic transactions hour by hour. Alerts are ranked by
+fraud probability, and the audit log is hash-chained so any edited entry is detected.
+
+![Analyst dashboard: alert queue ranked by fraud probability](docs/screenshots/dashboard-alert-queue.png)
+
+![Audit log tab: "Hash chain verified: no audit entry has been altered"](docs/screenshots/dashboard-audit-log.jpg)
+
 ## Results
 
 Every number in this section is generated from `reports/` by `src/make_readme_metrics.py`, and CI
