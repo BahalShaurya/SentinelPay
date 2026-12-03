@@ -24,6 +24,8 @@ fraud probability, and the audit log is hash-chained so any edited entry is dete
 
 ![Analyst dashboard: alert queue ranked by fraud probability](docs/screenshots/dashboard-alert-queue.png)
 
+![Opened alert: explanation, SHAP drivers and rule hits, with analyst Confirm / False alarm buttons](docs/screenshots/dashboard-alert-detail.jpg)
+
 ![Audit log tab: "Hash chain verified: no audit entry has been altered"](docs/screenshots/dashboard-audit-log.jpg)
 
 ## Results
