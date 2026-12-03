@@ -15,6 +15,8 @@ with a claim check, a FastAPI service, and an analyst dashboard with a tamper-ev
 account (synthetic data, localhost): the API returns a block decision with the rule hits and the
 top model drivers.
 
+![POST /score request: a 3 a.m. transfer that empties the sender's account](docs/screenshots/score-api-request.png)
+
 ![POST /score returning a block with rule hits and drivers](docs/screenshots/score-api-block.png)
 
 ## Results
